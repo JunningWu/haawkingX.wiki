@@ -1,4 +1,4 @@
-该指南介绍了一种系统的方法，用于改善和优化运行在[HX2000](http://haawking.com/hx2000) RISC-V DSP芯片的HXS320C28x CPU上应用程序的性能。
+该指南介绍了一种系统的方法，用于改善和优化运行在[HX2000](http://haawking.com/hx2000) RISC-V DSP芯片的HXS320 H28x CPU上应用程序的性能。
 本指南假定读者已经熟悉在 HX2000 RISC-V DSP 上进行应用程序开发。
 
 # 1 引言
