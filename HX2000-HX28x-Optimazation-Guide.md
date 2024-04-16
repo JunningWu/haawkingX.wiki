@@ -89,6 +89,85 @@ total = end - start;
 在Haawking IDE的实时刷新窗口中，通过观察total变量，就可以准确地查看`adcValue[0] = AdcResult.ADCRESULT0;`执行的时候所需要的周期数，通过换算，就可以得到执行时间。
 
 ## 3.2 通过GPIO翻转
+除了用3.1小节中的read_cycles()函数之外，还有一种更常用的方法，那就是用GPIO的翻转，来评估程序的执行时间；但是需要借助**示波器或者信号分析仪**。
+
+具体的做法就是，首先对GPIO进行初始化，包括配置成输出模式，然后，在待评估的代码前后，分别翻转GPIO，如下所示：
+```
+EALLOW;
+/*配置GPIO31为IO输出*/
+GPIO_setPinConfig(GPIO_31_GPIO31);
+GPIO_setDirectionMode(31, GPIO_DIR_MODE_OUT);
+GPIO_setPadConfig(31, GPIO_PIN_TYPE_PULLUP);
+GPIO_setQualificationMode(31, GPIO_QUAL_SYNC);
+GPIO_writePin(31,1);
+EDIS;
+
+/*GPIO31翻转*/
+GPIO_togglePin(31);
+adcValue[0] = AdcResult.ADCRESULT0;
+GPIO_togglePin(31);
+```
+
+## 3.3 CPU定时器Timer
+使用CPUTimer是另外一种常用的方法，来确定代码中任意两点之间的周期数。
+```
+/*CPUTimer header file (cycle_counter.h)*/
+#ifndef _CYCLE_COUNTER_H_
+#define _CYCLE_COUNTER_H_
+
+#include <stdint.h>
+
+void     CycleCounter_Init(void);
+uint32_t CycleCounter_Read(void);
+void     CycleCounter_Stop(void);
+
+#endif
+```
+
+```
+/* CPUTimer source file (cycle_counter.c)*/
+#include "common/inc/cycle_counter.h"
+#include "driverlib/cputimer.h"
+
+#define CPUTIMER_MAX_PERIOD (0xFFFFFFFFUL)
+
+void CycleCounter_Init(void)
+{
+    CPUTimer_clearOverflowFlag(CPUTIMER1_BASE);
+
+    CPUTimer_setPeriod(CPUTIMER1_BASE, CPUTIMER_MAX_PERIOD);
+
+    CPUTimer_setPreScaler(CPUTIMER1_BASE, 0UL);
+
+    CPUTimer_reloadTimerCounter(CPUTIMER1_BASE);
+
+    CPUTimer_stopTimer(CPUTIMER1_BASE);
+
+    CPUTimer_startTimer(CPUTIMER1_BASE);
+}
+
+void CycleCounter_Stop(void)
+{
+    CPUTimer_stopTimer(CPUTIMER1_BASE);
+}
+
+uint32_t CycleCounter_Read(void)
+{
+    return CPUTIMER_MAX_PERIOD - CPUTimer_getTimerCount(CPUTIMER1_BASE);
+}
+```
+
+```
+/*CPUTimer Example*/
+CycleCounter_Init();
+
+uint32_t start    = CycleCounter_Read();
+uint32_t overhead = CycleCounter_Read() - start;
+
+start = CycleCounter_Read();
+adcValue[0] = AdcResult.ADCRESULT0;
+uint32_t time = CycleCounter_Read() - start - overhead;
+```
 
 
 # 4 性能调优
