@@ -62,13 +62,30 @@ driverlib是昊芯提供的一个库，用于提供对HX2000系列RISC-V DSP微�
 ### 2.3.1 ABI
 正如前文所述，在Haawking IDE中，针对不同的芯片，已经提供了一种默认的ABI配置，但是也允许客户在实际的应用中进行手动修改。
 
+![hx2000-isa-choose](https://github.com/JunningWu/haawkingX/blob/99ee2b99ec9bae26d942b5e84f8ccf1b3d0fff43/_posts/pics/hx28-opt-guide/hx2000-isa-abi-choose.jpg)
+
 如HXS320F280025，默认配置是-march=rv32imfc和-mabi=ilp32f，同时还默认支持昊芯的自定义指令集Haawking ISA extension version 1.2。也允许客户自行修改，比如不用FPU所支持的浮点指令集，以及昊芯自定义的优化指令；修改后的abi就是-march=rv32imc和-mabi=ilp32。
 
 因为HXS320F280025支持FPU浮点计算，对于`3.5f*4.8f`，可以使用一条浮点乘法指令，即fmul.s来完成，单周期；但是如果不使用FPU，定点指令集就需要调用库函数来实现简单的浮点乘法计算，所花费的计算时间相差几个数量级。
 
-对于HX2000系列芯片，
+对于HX2000系列芯片，下面表格给出了不同芯片型号对应的ABI选项和所支持的自定义指令集版本：
+![HX2000-ISA](https://github.com/JunningWu/haawkingX/blob/99ee2b99ec9bae26d942b5e84f8ccf1b3d0fff43/_posts/pics/hx28-opt-guide/hx2000-isa.png)
+
+### 2.3.2 TMU、VCRC、FINTDIV指令集使能
+
+对于HX2000系列芯片的TMU、快速整型除法FINTDIV和VCRC等，可以参考下面的链接，昊芯在RISC-V DSP论坛上提供完整的使用示例和性能对比；这里以HXS320F280025为例，其他支持相关指令集的芯片，使用方法是一样的。
+
+[HX280025 FINTDIV 函数性能及使用指南](http://riscv-dsp.com/forum.php?mod=viewthread&tid=85&extra=page%3D1)
+
+[HX280025 TMU 函数性能及使用指南](http://riscv-dsp.com/forum.php?mod=viewthread&tid=84&extra=page%3D1)
+
+[HX280025 CRC 例程及使用说明](http://riscv-dsp.com/forum.php?mod=viewthread&tid=83&extra=page%3D1)
+
+
 
 ## 2.4 代码量和性能考量
+
+
 
 
 # 3 性能评估方法
