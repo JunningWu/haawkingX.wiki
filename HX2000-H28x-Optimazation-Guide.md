@@ -640,12 +640,56 @@ Pass Arguments:  -tti -targetlibinfo -assumption-cache-tracker -targetpassconfig
 
 函数内联涉及执行速度和代码大小之间的权衡，因为代码会在每个函数调用点重复。
 
-在Haawking IDE中，有不同的方法来完成函数内敛的操作。
-* 如果项目使用-O3或更高级别进行编译：-O3的副作用是在项目中的所有文件中启用内联，并可能导致代码大小显著增加，内敛。
-* 
-* 
+在Haawking IDE中，有不同的方法来完成函数内敛的操作
+* 如果项目使用-O3或更高级别进行编译：-O3的副作用是在项目中的所有文件中启用内联，并可能导致代码大小显著增加
+* 如果项目使用-O1或-O2进行编译：请在特定函数上使用静态内联（static inline），这些函数会从内联到调用点中受益
+* 要强制进行内联，无论优化级别如何，例如Odefault，可以使用__alwaysinline属性
 
 # 5 重要提醒
+在开发过程中可能出现的一种情况是，在禁用编译器优化（-Odefault）时应用程序正常工作，但在更高级别的优化（-O1、-O2、-O3）时失败。造成这种情况的典型原因包括：
+* 主程序和中断服务程序（ISRs）对共享数据的访问
+* 使用volatile限定符
+* 原子更新
+* 在没有使用volatile的情况下访问内存映射的外设寄存器
+* 从C代码中调用asm函数而不遵循C约定
+* 未初始化的变量
+
+## 5.1 save-restore
+在 RISC-V 架构中，__riscv_save 和 __riscv_restore 库函数可以用于优化函数序言和尾声代码中的寄存器保存和恢复操作，从而减少代码冗余并提高代码的可维护性。
+* 减少代码大小: 消除每个函数中重复的寄存器保存和恢复代码。
+* 提高可维护性: 集中寄存器保存/恢复逻辑以方便更新。
+通过使用 __riscv_save 和 __riscv_restore 库函数，我们可以将寄存器保存和恢复逻辑集中到单独的函数中，从而避免在每个函数的序言和尾声代码中重复这些指令。
+
+编译器中定义如下的函数：
+```
+__riscv_save_12
+__riscv_save_11
+__riscv_save_10
+__riscv_save_9
+__riscv_save_8
+__riscv_save_7
+__riscv_save_6
+__riscv_save_5
+__riscv_save_4
+__riscv_save_3
+__riscv_save_2
+__riscv_save_1
+__riscv_save_0
+
+__riscv_restore_12
+__riscv_restore_11
+__riscv_restore_10
+__riscv_restore_9
+__riscv_restore_8
+__riscv_restore_7
+__riscv_restore_6
+__riscv_restore_5
+__riscv_restore_4
+__riscv_restore_3
+__riscv_restore_2
+__riscv_restore_1
+__riscv_restore_0
+```
 
 
 
