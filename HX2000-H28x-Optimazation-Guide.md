@@ -693,5 +693,173 @@ __riscv_restore_0
 
 **需要注意的是**：如果是生成库，该选项是需要关闭的（Haawking IDE是默认关闭的），否则会出现无法链接到这些共用函数的地址。
 
+## 5.2 中断关键字的差异（INTERRUPT vs __interrupt）
+对于中断服务程序，Haawking IDE提供了两种修饰方法，INTERRUPT和__interrupt，前者不支持中断嵌套，后者则支持中断嵌套。
 
+支持中断嵌套的中断服务程序，可以按照如下方式进行代码编写：
+```
+void __interrupt timer_isr(){
+     /*打开中断使能*/
+     EINT;
 
+     c = a + b * 5;
+     foo();
+     
+     /*关闭中断使能*/
+     DINT;
+}
+```
+如果只有一个中断，或者中断是最高优先级且不允许被嵌套，则可以按照如下方式进行代码编写：
+```
+void INTERRUPT timer_isr(){
+     c = a + b * 5;
+     foo();
+}
+```
+
+关键字INTERRUPT和__interrupt的差异，除了在是否支持嵌套中断方面，还在中断服务程序的prelogue和epilogue代码的差异；支持中断嵌套的时候，需要将mcause、mpec、loop、mstatus等CSR寄存器压入堆栈，会增加代码量和执行时间。
+具体的差异，可以从下面的表格中看出来（下面表格中的反汇编代码，因为中断服务程序中有函数调用，因此会将所有的t寄存器和a寄存器压入堆栈）：
+| __interrupt                                                   |   INTERRUPT                                                 |
+| ------------------------------------------------------------ | ------------------------------------------------------------ |
+|   600194:	7159                	addi	sp,sp,-112
+  600196:	c04a                	sw	s2,0(sp)
+  600198:	c24e                	sw	s3,4(sp)
+  60019a:	c452                	sw	s4,8(sp)
+  60019c:	c656                	sw	s5,12(sp)
+  60019e:	30002973          	csrr	s2,mstatus
+  6001a2:	341029f3          	csrr	s3,mepc
+  6001a6:	7c002a73          	csrr	s4,0x7c0
+  6001aa:	7c102af3          	csrr	s5,0x7c1
+  6001ae:	c84a                	sw	s2,16(sp)
+  6001b0:	ca4e                	sw	s3,20(sp)
+  6001b2:	cc52                	sw	s4,24(sp)
+  6001b4:	ce56                	sw	s5,28(sp)
+  6001b6:	4902                	lw	s2,0(sp)
+  6001b8:	4992                	lw	s3,4(sp)
+  6001ba:	4a22                	lw	s4,8(sp)
+  6001bc:	4ab2                	lw	s5,12(sp)
+  6001be:	7c10f073          	csrci	0x7c1,1
+  6001c2:	d686                	sw	ra,108(sp)
+  6001c4:	d496                	sw	t0,104(sp)
+  6001c6:	d29a                	sw	t1,100(sp)
+  6001c8:	d09e                	sw	t2,96(sp)
+  6001ca:	cea2                	sw	s0,92(sp)
+  6001cc:	ccaa                	sw	a0,88(sp)
+  6001ce:	caae                	sw	a1,84(sp)
+  6001d0:	c8b2                	sw	a2,80(sp)
+  6001d2:	c6b6                	sw	a3,76(sp)
+  6001d4:	c4ba                	sw	a4,72(sp)
+  6001d6:	c2be                	sw	a5,68(sp)
+  6001d8:	c0c2                	sw	a6,64(sp)
+  6001da:	de46                	sw	a7,60(sp)
+  6001dc:	dc72                	sw	t3,56(sp)
+  6001de:	da76                	sw	t4,52(sp)
+  6001e0:	d87a                	sw	t5,48(sp)
+  6001e2:	d67e                	sw	t6,44(sp) | 60025c:	7159                	addi	sp,sp,-112
+  60025e:	c04a                	sw	s2,0(sp)
+  600260:	c24e                	sw	s3,4(sp)
+  600262:	c452                	sw	s4,8(sp)
+  600264:	c656                	sw	s5,12(sp)
+  600266:	30002973          	csrr	s2,mstatus
+  60026a:	341029f3          	csrr	s3,mepc
+  60026e:	7c002a73          	csrr	s4,0x7c0
+  600272:	7c102af3          	csrr	s5,0x7c1
+  600276:	c84a                	sw	s2,16(sp)
+  600278:	ca4e                	sw	s3,20(sp)
+  60027a:	cc52                	sw	s4,24(sp)
+  60027c:	ce56                	sw	s5,28(sp)
+  60027e:	4902                	lw	s2,0(sp)
+  600280:	4992                	lw	s3,4(sp)
+  600282:	4a22                	lw	s4,8(sp)
+  600284:	4ab2                	lw	s5,12(sp)
+  600286:	7c10f073          	csrci	0x7c1,1
+  60028a:	d686                	sw	ra,108(sp)
+  60028c:	d496                	sw	t0,104(sp)
+  60028e:	d29a                	sw	t1,100(sp)
+  600290:	d09e                	sw	t2,96(sp)
+  600292:	cea2                	sw	s0,92(sp)
+  600294:	ccaa                	sw	a0,88(sp)
+  600296:	caae                	sw	a1,84(sp)
+  600298:	c8b2                	sw	a2,80(sp)
+  60029a:	c6b6                	sw	a3,76(sp)
+  60029c:	c4ba                	sw	a4,72(sp)
+  60029e:	c2be                	sw	a5,68(sp)
+  6002a0:	c0c2                	sw	a6,64(sp)
+  6002a2:	de46                	sw	a7,60(sp)
+  6002a4:	dc72                	sw	t3,56(sp)
+  6002a6:	da76                	sw	t4,52(sp)
+  6002a8:	d87a                	sw	t5,48(sp)
+  6002aa:	d67e                	sw	t6,44(sp) |
+|                                                              |                                                              |
+
+如果使用的浮点处理器，如HXS320F280025等，且打开了FPU，中断服务程序中有函数调用，则除上述表格的定点寄存器压入堆栈外，还会将所有的32个浮点寄存器压入堆栈，如下所示：
+```
+600214:	7151                	addi	sp,sp,-240
+  600216:	c04a                	sw	s2,0(sp)
+  600218:	c24e                	sw	s3,4(sp)
+  60021a:	c452                	sw	s4,8(sp)
+  60021c:	c656                	sw	s5,12(sp)
+  60021e:	30002973          	csrr	s2,mstatus
+  600222:	341029f3          	csrr	s3,mepc
+  600226:	7c002a73          	csrr	s4,0x7c0
+  60022a:	7c102af3          	csrr	s5,0x7c1
+  60022e:	c84a                	sw	s2,16(sp)
+  600230:	ca4e                	sw	s3,20(sp)
+  600232:	cc52                	sw	s4,24(sp)
+  600234:	ce56                	sw	s5,28(sp)
+  600236:	4902                	lw	s2,0(sp)
+  600238:	4992                	lw	s3,4(sp)
+  60023a:	4a22                	lw	s4,8(sp)
+  60023c:	4ab2                	lw	s5,12(sp)
+  60023e:	7c10f073          	csrci	0x7c1,1
+  600242:	d786                	sw	ra,236(sp)
+  600244:	d596                	sw	t0,232(sp)
+  600246:	d39a                	sw	t1,228(sp)
+  600248:	d19e                	sw	t2,224(sp)
+  60024a:	cfaa                	sw	a0,220(sp)
+  60024c:	cdae                	sw	a1,216(sp)
+  60024e:	cbb2                	sw	a2,212(sp)
+  600250:	c9b6                	sw	a3,208(sp)
+  600252:	c7ba                	sw	a4,204(sp)
+  600254:	c5be                	sw	a5,200(sp)
+  600256:	c3c2                	sw	a6,196(sp)
+  600258:	c1c6                	sw	a7,192(sp)
+  60025a:	df72                	sw	t3,188(sp)
+  60025c:	dd76                	sw	t4,184(sp)
+  60025e:	db7a                	sw	t5,180(sp)
+  600260:	d97e                	sw	t6,176(sp)
+  600262:	f702                	fsw	ft0,172(sp)
+  600264:	f506                	fsw	ft1,168(sp)
+  600266:	f30a                	fsw	ft2,164(sp)
+  600268:	f10e                	fsw	ft3,160(sp)
+  60026a:	ef12                	fsw	ft4,156(sp)
+  60026c:	ed16                	fsw	ft5,152(sp)
+  60026e:	eb1a                	fsw	ft6,148(sp)
+  600270:	e91e                	fsw	ft7,144(sp)
+  600272:	e72a                	fsw	fa0,140(sp)
+  600274:	e52e                	fsw	fa1,136(sp)
+  600276:	e332                	fsw	fa2,132(sp)
+  600278:	e136                	fsw	fa3,128(sp)
+  60027a:	feba                	fsw	fa4,124(sp)
+  60027c:	fcbe                	fsw	fa5,120(sp)
+  60027e:	fac2                	fsw	fa6,116(sp)
+  600280:	f8c6                	fsw	fa7,112(sp)
+  600282:	f6f2                	fsw	ft8,108(sp)
+  600284:	f4f6                	fsw	ft9,104(sp)
+  600286:	f2fa                	fsw	ft10,100(sp)
+  600288:	f0fe                	fsw	ft11,96(sp)
+  60028a:	eea2                	fsw	fs0,92(sp)
+  60028c:	eca6                	fsw	fs1,88(sp)
+  60028e:	eaca                	fsw	fs2,84(sp)
+  600290:	e8ce                	fsw	fs3,80(sp)
+  600292:	e6d2                	fsw	fs4,76(sp)
+  600294:	e4d6                	fsw	fs5,72(sp)
+  600296:	e2da                	fsw	fs6,68(sp)
+  600298:	e0de                	fsw	fs7,64(sp)
+  60029a:	fe62                	fsw	fs8,60(sp)
+  60029c:	fc66                	fsw	fs9,56(sp)
+  60029e:	fa6a                	fsw	fs10,52(sp)
+  6002a0:	f86e                	fsw	fs11,48(sp)
+```
+
+因此，如果要优化中断服务程序的计算效率，可以采用内敛或者以汇编代码的形式编写中断服务程序的ISR函数（可以消除中断服务程序中的函数调用）。
