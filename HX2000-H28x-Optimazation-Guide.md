@@ -429,6 +429,253 @@ void CODE_SECTION(“L0”) dma_isr(){    }
 ```
 CODE_SECTION宏已经在驱动中定义，用户可以直接使用；而且，放在RAM中运行的程序代码，在芯片上电初始化的过程中，会由初始化函数_init()完成，客户无需进行手动拷贝。
 
+### 4.1.1 IQmath函数及RAM中运行提高系统性能
+    什么是定点数学函数库IQMath？
+
+    为了降低芯片成本，HX2000系列的DSP芯片，包括DSC2802x系列和DSC2803x系列均是定点CPU，但是在实际的应用系统中，很多时候需要处理一些浮点的数据，比如通过ADC采样得到的电流值，就是浮点数。在进行计算的时候，就需要借助于定点数学函数库IQMath，来完成计算，达到浮点计算的性能和精度。
+
+    定点数学函数库IQMath函数，顾名思义，包括一些基本的数学计算函数，如sin、cos、atan、log和exp等。为了充分发挥RISC-V DSP芯片的性能和自定义指令，我们在汇编代码层面对每个数学函数进行优化，并且提供Q1到Q30等不同定标的函数实现，可显著降低算法执行时间和代码存储空间，性能远远优于标准RISC-V MCU，与国际原厂DSP芯片性能不分伯仲。 
+
+      举几个具体的例子，如IQatan2PU，根据评估的数据为flash运行-186，ram运行-139，TI RAM运行-117（手册中给的）。再比如，IQsqrt，同样也是，根据评估的数据为flash运行-101，ram运行-70，TI RAM运行-63（手册中给的）。对于正余弦函数，同样，根据评估的数据，IQcos，flash运行-80，ram运行-53，TI RAM-46（手册中给的）；IQsin，flash运行-72，ram运行-49，TI RAM运行-44（手册中给的）
+
+      因为IQmath函数库，即`libIQmath.a`，包括的数学函数较多，且每个包括Q0到Q30不同的定标值版本，默认是放在Flash中的.text段；如果想提高系统运行的性能，可以选择将应用程序中用到的程序，通过修改链接文件，即`DSC28034_CDD_link_FLASH.ld`，将IQmath函数放到执行的RAM中。
+
+      这里以HXS320F28034CDD的工程为例进行说明。
+      使用Haawking IDE（这里以V2.2.8版本为例）新建一个HXS320F28034CDD的Flash工程，main函数的代码如下:
+```
+volatile _iq a,b,c;
+int main(void)
+{
+    /*
+     * If the user need Flash Pipeline mode to improve performance, The user can uncomment InitFlash();
+     * If the system clock goes from low to high, the user needs to configure FBANKWAIT at
+     * low clock to suit the control word at high clock.
+     * The default FBANKWAIT value is 4.
+     * For the configuration of other clocks,Please refer to the following link:
+     * http://haawking.com/zyxz
+     */
+    //InitFlash();
+    InitSysCtrl();  //Initializes the System Control registers to a known state.
+
+    a = 345;
+    b = _IQ25sin(a);
+    c = _IQ26sin(a);
+
+    while(1){
+    }
+
+	return 0;
+}
+```
+定义了三个全局变量a、b和c，分别调用了_IQ25sin和_IQ26sin函数来计算不同Q值下的sin值，默认的情况下，这两个函数都会放在Flash中的.text段，如下所示：
+```
+Disassembly of section .text:
+
+00700150 <_IQ25sin>:
+  700150: 01 11        	addi	sp, sp, -32
+  700152: 06 ce        	sw	ra, 28(sp)
+  700154: 2e cc        	sw	a1, 24(sp)
+  700156: 32 ca        	sw	a2, 20(sp)
+  700158: 36 c8        	sw	a3, 16(sp)
+  70015a: 3a c6        	sw	a4, 12(sp)
+  70015c: 3e c4        	sw	a5, 8(sp)
+  70015e: 42 c2        	sw	a6, 4(sp)
+  700160: 8b 05 a0 42  	abs	a1, a0
+  700164: 37 c6 7c 51  	lui	a2, 333772
+
+... ...
+
+007001dc <_IQ26sin>:
+  7001dc: 01 11        	addi	sp, sp, -32
+  7001de: 06 ce        	sw	ra, 28(sp)
+  7001e0: 2e cc        	sw	a1, 24(sp)
+  7001e2: 32 ca        	sw	a2, 20(sp)
+  7001e4: 36 c8        	sw	a3, 16(sp)
+  7001e6: 3a c6        	sw	a4, 12(sp)
+  7001e8: 3e c4        	sw	a5, 8(sp)
+  7001ea: 42 c2        	sw	a6, 4(sp)
+  7001ec: 8b 05 a0 42  	abs	a1, a0
+  7001f0: 37 c6 7c 51  	lui	a2, 333772
+
+
+... ...
+
+00700268 <main>:
+  700268:	7179                	addi	sp,sp,-48
+  70026a:	d606                	sw	ra,44(sp)
+  70026c:	d422                	sw	s0,40(sp)
+  70026e:	d202                	sw	zero,36(sp)
+  700270:	2259                	jal	7003f6 <InitSysCtrl>
+  700272:	6441                	lui	s0,0x10
+  700274:	15900513          	li	a0,345
+  700278:	00a42023          	sw	a0,0(s0) # 10000 <a>
+  70027c:	00042503          	lw	a0,0(s0)
+  700280:	3dc1                	jal	700150 <_IQ25sin>
+  700282:	65c1                	lui	a1,0x10
+  700284:	00a5a223          	sw	a0,4(a1) # 10004 <b>
+  700288:	00042503          	lw	a0,0(s0)
+  70028c:	3f81                	jal	7001dc <_IQ26sin>
+  70028e:	65c1                	lui	a1,0x10
+  700290:	00a5a423          	sw	a0,8(a1) # 10008 <c>
+  700294:	a001                	j	700294 <main+0x2c>
+
+```
+可以通过修改链接文件的方式，把指定的IQmath函数放到ram中运行（也可以将整个IQmath库都放到RAM中，但是会存在RAM空间不够用的情况，建议按函数，单独设置），修改前的链接文件如下所示：
+```
+  . = 0x0;
+  .M0  :
+  {
+  __global_sp$ = . + 0x800;
+  } > PRAMM0
+
+  . = 0x800;
+  .M1 : AT(__m1_flash_start)
+  {
+  __m1_data_start = . ;
+  *(M1)
+  *(ramconsts)
+  __m1_data_end = ALIGN(8);
+  } > PRAMM1
+   
+  /* data segment */
+  . = 0x00010000;
+  .sdata  0x00010000  : AT( __flash_start )  {
+  
+    __data_start = .;
+    __global_pointer$ = 0x800;
+ 	*(.data)  *(.data.*)
+    *(.srodata.cst16) *(.srodata.cst8) *(.srodata.cst4) *(.srodata.cst2) *(.srodata*)
+    *(.sdata .sdata.* .gnu.linkonce.s.*)
+    *(L0)
+	*(ramfuncs)
+    __data_end = ALIGN(8);
+  }  > PRAML0
+ 
+  /* bss segment */
+ 
+  .sbss (NOLOAD) : ALIGN(0x80) {
+    __bss_start = .;
+    *(.sbss .sbss.* .gnu.linkonce.sb.*)
+    *(.scommon)
+
+  }  > PRAML0
+  /* The uninitialised data sections .NOLOAD is used to avoid the "section '.bss'type changed to PROGBITS"warning   */
+  .bss (NOLOAD) : ALIGN(0x8) { *(.bss)  *(.bss.*) *(COMMON)  __bss_end = ALIGN(0x8);} > PRAML0
+  
+ . = 0x00014000;
+  .L1 : AT(__l1_flash_start)
+  {
+  __l1_data_start = . ;
+  *(L1)
+  *(ramfuncs1)
+  __l1_data_end = ALIGN(8);
+  } > PRAML1
+
+  /* text: test code section */
+  . = 0x00700000;
+  .text.init  : { *(.text.init)  }  > FLASH
+  .text  ALIGN(16) : { *(.text) *(.IQmath.*) *(.text*)  *(.rodata .rodata.*)  } > FLASH
+  .FLASH_L0_DATA  ALIGN(16):{ __flash_start   =  . ; } > FLASH
+  .FLASH_L1_DATA  ALIGN(16):{__l1_flash_start =  __flash_start + (__data_end - __data_start) ;} > FLASH
+  .FLASH_M1_DATA  ALIGN(16):{__m1_flash_start = __l1_flash_start + ( __l1_data_end - __l1_data_start ) ; }  > FLASH
+ 
+  . = 0x7A0000;
+  .USER_OTP_TABLE  : {*(.User_Otp_Table)}  >  USER_OTP_FILE
+  
+  /* End of uninitalized data segement */
+  _end = .;
+```
+因为编译器会把未分配段空间的函数，默认放置到.text段中，因此，可以直接将.text段中的`*(.IQmath.*)`删除，而在L0或者L1的段中，添加相应的IQmath函数，如我们想将_IQ25sin函数放到L1中，因此可以在L1的段中添加`*(.IQmath._IQ25sin)`代码，如下所示：
+```
+  . = 0x0;
+  .M0  :
+  {
+  __global_sp$ = . + 0x800;
+  } > PRAMM0
+
+  . = 0x800;
+  .M1 : AT(__m1_flash_start)
+  {
+  __m1_data_start = . ;
+  *(M1)
+  *(ramconsts)
+  __m1_data_end = ALIGN(8);
+  } > PRAMM1
+   
+  /* data segment */
+  . = 0x00010000;
+  .sdata  0x00010000  : AT( __flash_start )  {
+  
+    __data_start = .;
+    __global_pointer$ = 0x800;
+ 	*(.data)  *(.data.*)
+    *(.srodata.cst16) *(.srodata.cst8) *(.srodata.cst4) *(.srodata.cst2) *(.srodata*)
+    *(.sdata .sdata.* .gnu.linkonce.s.*)
+    *(L0)
+	*(ramfuncs)
+    __data_end = ALIGN(8);
+  }  > PRAML0
+ 
+  /* bss segment */
+ 
+  .sbss (NOLOAD) : ALIGN(0x80) {
+    __bss_start = .;
+    *(.sbss .sbss.* .gnu.linkonce.sb.*)
+    *(.scommon)
+
+  }  > PRAML0
+  /* The uninitialised data sections .NOLOAD is used to avoid the "section '.bss'type changed to PROGBITS"warning   */
+  .bss (NOLOAD) : ALIGN(0x8) { *(.bss)  *(.bss.*) *(COMMON)  __bss_end = ALIGN(0x8);} > PRAML0
+  
+ . = 0x00014000;
+  .L1 : AT(__l1_flash_start)
+  {
+  __l1_data_start = . ;
+  *(L1)
+  *(ramfuncs1)
+  *(.IQmath._IQ25sin)
+  __l1_data_end = ALIGN(8);
+  } > PRAML1
+
+  /* text: test code section */
+  . = 0x00700000;
+  .text.init  : { *(.text.init)  }  > FLASH
+  .text  ALIGN(16) : { *(.text)  *(.text*)  *(.rodata .rodata.*)  } > FLASH
+  .FLASH_L0_DATA  ALIGN(16):{ __flash_start   =  . ; } > FLASH
+  .FLASH_L1_DATA  ALIGN(16):{__l1_flash_start =  __flash_start + (__data_end - __data_start) ;} > FLASH
+  .FLASH_M1_DATA  ALIGN(16):{__m1_flash_start = __l1_flash_start + ( __l1_data_end - __l1_data_start ) ; }  > FLASH
+ 
+  . = 0x7A0000;
+  .USER_OTP_TABLE  : {*(.User_Otp_Table)}  >  USER_OTP_FILE
+  
+  /* End of uninitalized data segement */
+  _end = .;
+```
+通过查看反汇编文件，可以看到，_IQ25sin已经放到RAM中运行了，而_IQ26sin依然放置在Flash中。
+```
+Disassembly of section .text:
+
+00700150 <main>:
+  700150:	7179                	addi	sp,sp,-48
+  700152:	d606                	sw	ra,44(sp)
+  700154:	d422                	sw	s0,40(sp)
+  700156:	d202                	sw	zero,36(sp)
+  700158:	2271                	jal	7002e4 <InitSysCtrl>
+  70015a:	6441                	lui	s0,0x10
+  70015c:	15900513          	li	a0,345
+  700160:	00a42023          	sw	a0,0(s0) # 10000 <a>
+  700164:	00042503          	lw	a0,0(s0)
+  700168:	ff914097          	auipc	ra,0xff914
+  70016c:	ff4080e7          	jalr	-12(ra) # 1415c <_IQ25sin>
+  700170:	65c1                	lui	a1,0x10
+  700172:	00a5a223          	sw	a0,4(a1) # 10004 <b>
+  700176:	00042503          	lw	a0,0(s0)
+  70017a:	2e69                	jal	700514 <_IQ26sin>
+  70017c:	65c1                	lui	a1,0x10
+  70017e:	00a5a423          	sw	a0,8(a1) # 10008 <c>
+  700182:	a001                	j	700182 <main+0x32>
+```
+
 ## 4.2 优化等级
 Haawking LLVM Compiler V1版本，基于LLVM13进行开发和优化，因此兼容基本的优化选项；同时，昊芯增加了一个Odefault编译选项，优化等级介于O0和O1之间。
 * -O0/-Otest：Only essential optimizations (e.g. inlining “always inline” functions)
