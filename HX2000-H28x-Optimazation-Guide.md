@@ -676,6 +676,8 @@ Disassembly of section .text:
   70017e:	00a5a423          	sw	a0,8(a1) # 10008 <c>
   700182:	a001                	j	700182 <main+0x32>
 ```
+测试结果，如下图所示：
+![Test_F28034_RunInRAM](https://github.com/JunningWu/haawkingX/blob/717bc008d908c7c00cbae2131b9e56d05c20219f/_posts/pics/hx28-opt-guide/Test_F28034_RunInRAM.png)
 
 ## 4.2 优化等级
 Haawking LLVM Compiler V1版本，基于LLVM13进行开发和优化，因此兼容基本的优化选项；同时，昊芯增加了一个Odefault编译选项，优化等级介于O0和O1之间。
