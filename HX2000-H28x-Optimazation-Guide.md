@@ -1108,19 +1108,19 @@ int main(void)
 
 ```
 
-我们依然采用Haawking IDE V2.2.8新建一个HXS320F28034CDD的测试工程，源码下载链接为：。
+我们依然采用Haawking IDE V2.2.8新建一个HXS320F28034CDD的测试工程，源码下载链接为：[https://github.com/JunningWu/haawkingX/blob/6c239795c9b72f422a0e9a4547bb12614f11afcd/_posts/pics/hx28-opt-guide/Test_F28034_Math_IQ_Foat_Double.zip](Test_F28034_Math_IQ_Foat_Double.zip)。
 
 PI/4，用小数表示就是`0.785398`，而用Q25表示，则为`26353583`；我们依然采用3.1小节中介绍的性能评估方法，通过read_cycles()函数来评估三种格式下，正弦函数的计算周期；同时，在Haawking IDE的实时刷新窗口，将IQ格式的计算结果b，以Q25的形式展现出来，具体的计算结果和性能评估如下图所示：
 
-![Test_F28034_Math_IQ_Float_Double](C:\Users\Administrator\Documents\Test_F28034_Math_IQ_Float_Double.png)
+![Test_F28034_Math_IQ_Float_Double](https://github.com/JunningWu/haawkingX/blob/6c239795c9b72f422a0e9a4547bb12614f11afcd/_posts/pics/hx28-opt-guide/Test_F28034_Math_IQ_Float_Double.png)
 
 我们可以看到，在HXS320F28034CDD芯片上，运行_IQ25sin()的周期数是62，sinf()的周期数是872，sin()的周期数是1642。
 
 如果查看反汇编代码，可以看到Double版本的sin()函数，调用了大量的类型转换函数，如__muldf3、__fixdfsi、__SEGGER_RTL_float64_SinCos、__floatsidf等；而Float版本的sinf()函数，则不存在Double类型转换的函数，因此计算周期数相对较少；而_IQ25sin()函数，因为只使用定点指令集，不存在类型转换，因此计算周期数是最少的。
 
-作为对比，我们可以把同样的程序，在HXS320F280025C上面进行评估，采用Haawking IDE V2.2.8新建一个HXS320F280025C的测试工程，源码下载链接为：。测试结果如下图所示：
+作为对比，我们可以把同样的程序，在HXS320F280025C上面进行评估，采用Haawking IDE V2.2.8新建一个HXS320F280025C的测试工程，源码下载链接为：[https://github.com/JunningWu/haawkingX/blob/6c239795c9b72f422a0e9a4547bb12614f11afcd/_posts/pics/hx28-opt-guide/Test_F280025C_Math_IQ_Float_Double.zip](Test_F280025C_Math_IQ_Float_Double.zip)。测试结果如下图所示：
 
-![Test_F280025_Math_IQ_Float_Double](C:\Users\Administrator\Documents\Test_F280025_Math_IQ_Float_Double.png)
+![Test_F280025_Math_IQ_Float_Double](https://github.com/JunningWu/haawkingX/blob/6c239795c9b72f422a0e9a4547bb12614f11afcd/_posts/pics/hx28-opt-guide/Test_F280025_Math_IQ_Float_Double.png)
 
 为了更好地展示不同芯片上运行不同版本math函数的性能差异，我们把数据汇总到了下面的表格中。
 
