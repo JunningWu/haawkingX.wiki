@@ -1048,3 +1048,93 @@ void INTERRUPT timer_isr(){
 ```
 
 因此，如果要优化中断服务程序的计算效率，可以采用内敛或者以汇编代码的形式编写中断服务程序的ISR函数（可以消除中断服务程序中的函数调用）。
+## 5.3 选IQmath还是Float还是Double
+
+很多人可能在使用DSP芯片或者MCU的时候，根本没有关注过不同计算格式下应用程序差异；或者意识到了应用程序性能变差，大多数情况下也是通过更换更高主频的芯片来解决面对的问题；对不同计算格式之间的差异，并未做深入的了解和研究。
+
+在4.1.1节中，我们介绍了IQ格式和Float格式的差异，IQmath之所以存在，就是为了应用开发人员能够在不带FPU的DSP芯片（如昊芯的HXS320F28027、HXS320F28034等）或者MCU芯片（Cortex-M0或者Cortex-M3的MCU芯片）上可以进行浮点计算。因为芯片本身并不支持浮点指令集，如果直接调用浮点版本的数学函数库，如sin（双精度版本）和sinf（单精度版本），则会调用运行时库（Runtime Library）来完成这些函数，会显著增加计算开销。
+
+下面的例子，我们就以HXS320F28034CDD芯片为例，说明在进行正弦函数计算的时候，IQmath、Float和Double等三种不同函数的计算差异；为了保证计算结果的一致性，选择PI/4作为输入，分别调用_IQ25sin()、sinf()和sin()三个函数。
+
+```
+volatile _iq a,b,c;
+volatile float af,bf,cf;
+volatile double ad,bd,cd;
+
+volatile unsigned long start1 ,end1 ,total1 ;
+volatile unsigned long start2 ,end2 ,total2 ;
+volatile unsigned long start3 ,end3 ,total3 ;
+/*
+ * PI/4 = 0.785398
+ * 26353583(IQ25) = 0.785398(float) = 0.785398(double)
+ */
+
+int main(void)
+{
+    /*
+     * If the user need Flash Pipeline mode to improve performance, The user can uncomment InitFlash();
+     * If the system clock goes from low to high, the user needs to configure FBANKWAIT at
+     * low clock to suit the control word at high clock.
+     * The default FBANKWAIT value is 4.
+     * For the configuration of other clocks,Please refer to the following link:
+     * http://haawking.com/zyxz
+     */
+    //InitFlash();
+    InitSysCtrl();  //Initializes the System Control registers to a known state.
+
+    a = 26353583;
+	start1 = read_cycles();
+	b = _IQ25sin(a);
+	end1 = read_cycles();
+	total1 = end1 - start1;
+
+	af = 0.785398;
+	start2 = read_cycles();
+	bf = sinf(af);
+	end2 = read_cycles();
+	total2 = end2 - start2;
+
+	ad = 0.785398;
+	start3 = read_cycles();
+	bd = sin(ad);
+	end3 = read_cycles();
+	total3 = end3 - start3;
+
+    while(1){
+    }
+
+	return 0;
+}
+
+```
+
+我们依然采用Haawking IDE V2.2.8新建一个HXS320F28034CDD的测试工程，源码下载链接为：。
+
+PI/4，用小数表示就是`0.785398`，而用Q25表示，则为`26353583`；我们依然采用3.1小节中介绍的性能评估方法，通过read_cycles()函数来评估三种格式下，正弦函数的计算周期；同时，在Haawking IDE的实时刷新窗口，将IQ格式的计算结果b，以Q25的形式展现出来，具体的计算结果和性能评估如下图所示：
+
+![Test_F28034_Math_IQ_Float_Double](C:\Users\Administrator\Documents\Test_F28034_Math_IQ_Float_Double.png)
+
+我们可以看到，在HXS320F28034CDD芯片上，运行_IQ25sin()的周期数是62，sinf()的周期数是872，sin()的周期数是1642。
+
+如果查看反汇编代码，可以看到Double版本的sin()函数，调用了大量的类型转换函数，如__muldf3、__fixdfsi、__SEGGER_RTL_float64_SinCos、__floatsidf等；而Float版本的sinf()函数，则不存在Double类型转换的函数，因此计算周期数相对较少；而_IQ25sin()函数，因为只使用定点指令集，不存在类型转换，因此计算周期数是最少的。
+
+作为对比，我们可以把同样的程序，在HXS320F280025C上面进行评估，采用Haawking IDE V2.2.8新建一个HXS320F280025C的测试工程，源码下载链接为：。测试结果如下图所示：
+
+![Test_F280025_Math_IQ_Float_Double](C:\Users\Administrator\Documents\Test_F280025_Math_IQ_Float_Double.png)
+
+为了更好地展示不同芯片上运行不同版本math函数的性能差异，我们把数据汇总到了下面的表格中。
+
+| 芯片型号/计算周期(clk) | IQmath | Float | Double |
+| ---------------------- | ------ | ----- | ------ |
+| HXS320F28034           | 62     | 872   | 1642   |
+| HXS320F280025C         | 59     | 61    | 1589   |
+
+因此，如果想正对某个型号的芯片，把应用程序的性能发挥到最大化，是需要选择合适的数据格式和数据类型的；如果一定要双精度，那只能选择Double；而如果单精度或者IQ格式的计算精度已经满足要求，就可以选择计算周期较少的数学函数，这样不仅能提高应用程序的计算性能，整个系统的代码量也会降低。
+
+这里也给读者提供一个程序优化的小窍门，通过观察反汇编代码或者map文件，查看是否存在诸如__muldf3、__fixdfsi、__SEGGER_RTL_float64_SinCos、__floatsidf等的类型转换的函数，来判断程序中是否存在Double类型的计算，是否符合设计预期。
+
+目前HX2000系列芯片，只支持RV32的指令集，即RV32IMFC，并不支持RV64和D指令集；因此，对于Double类型的计算，都是通过运行时库来完成的。
+
+
+
+
